@@ -42,6 +42,23 @@ test("lists read and write tools, and only read tools when read-only", async () 
   assert.ok(roTools.every((t) => t.annotations.readOnlyHint), roTools.map((t) => t.name).join());
 });
 
+// Read-only keeps every tool marked readOnlyHint, wherever it is registered,
+// and no tool that changes things.
+test("read-only lists every read tool and no write tool", async () => {
+  const all = (await (await connect(() => [200, {}], { tools: "all" })).client.listTools()).tools;
+  const ro = (await (await connect(() => [200, {}], { readOnly: true, tools: "all" })).client.listTools()).tools;
+  const roNames = new Set(ro.map((t) => t.name));
+  const reads = all.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name);
+  const writes = all.filter((t) => t.annotations?.readOnlyHint !== true && t.name !== "call_tool").map((t) => t.name);
+  assert.deepEqual(reads.filter((n) => !roNames.has(n)), []);
+  assert.deepEqual(writes.filter((n) => roNames.has(n)), []);
+  for (const name of ["list_content", "get_ab_test_version", "list_insight_alerts", "get_link_roi", "get_brand_knowledge", "list_recordings", "list_partner_leads"]) {
+    assert.ok(roNames.has(name), name);
+  }
+  for (const name of ["enroll_leads", "reply_to_inbox_message", "save_query", "import_supplier_mailboxes"]) assert.ok(!roNames.has(name), name);
+  assert.ok(ro.every((t) => t.annotations?.readOnlyHint === true), ro.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).join());
+});
+
 test("calls the API with the workspace, token and arguments", async () => {
   const { client, calls } = await connect(() => [200, { enrolled: 2, already_enrolled: 0, suppressed: 1, active_elsewhere: 0 }]);
   const lead = "33333333-3333-4333-8333-333333333333";

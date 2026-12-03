@@ -315,6 +315,10 @@ export function createServer({ client: gtm, workspace, readOnly = false, brand: 
   const lists = listed(mode);
   const register = server.registerTool.bind(server) as (...a: unknown[]) => unknown;
   server.registerTool = ((name: string, config: Parameters<Toolbox["add"]>[1], cb: (...a: unknown[]) => unknown) => {
+    // A read-only connection gets every tool that only reads and none that
+    // change things, decided by each tool's own readOnlyHint, wherever it is
+    // registered.
+    if (readOnly && config?.annotations?.readOnlyHint !== true) return undefined;
     const run = (...a: unknown[]) => toolCall.run(name, () => cb(...a));
     box.add(name, config, run);
     if (lists(name)) return register(name, config, run);
@@ -337,27 +341,29 @@ export function createServer({ client: gtm, workspace, readOnly = false, brand: 
     return !b || b === "team" ? team() : onBrand(b, own);
   };
 
+  // The modules register every tool; on a read-only connection the
+  // registerTool wrapper above keeps only those marked readOnlyHint.
   // What Outflare knows and what is blocked: the first call of a conversation.
-  registerContextTools(server, gtm, () => ws, readOnly, call, withBrand);
-  registerKnowledgeTools(server, gtm, () => ws, readOnly, call, withBrand);
-  registerBrandAssetTools(server, gtm, () => ws, readOnly, call);
-  registerCreativeTools(server, gtm, () => ws, readOnly, call);
-  registerSupportTools(server, gtm, () => ws, readOnly, call);
-  registerReviewRequestTools(server, gtm, readOnly, call);
-  registerFlagTools(server, gtm, () => ws, readOnly, call, withBrand);
-  registerAIAccountTools(server, gtm, () => ws, readOnly, call);
-  registerABTestTools(server, gtm, () => ws, readOnly, call, withBrand);
-  registerInsightTools(server, gtm, () => ws, readOnly, call);
-  registerRedditTools(server, gtm, () => ws, readOnly, call);
-  registerCoverageTools(server, gtm, readOnly, call);
-  registerLinkOrderTools(server, gtm, readOnly, call);
-  registerBrandTools(server, gtm, () => ws, readOnly, call);
-  registerSetupTools(server, gtm, () => ws, readOnly, call);
-  registerRecordTools(server, gtm, () => ws, readOnly, call);
-  registerSalesTools(server, gtm, () => ws, readOnly, call);
-  registerDiscoveryTools(server, gtm, () => ws, readOnly, call);
-  registerQueryTools(server, gtm, () => ws, readOnly, call);
-  registerSearchInsightTools(server, gtm, readOnly, call);
+  registerContextTools(server, gtm, () => ws, false, call, withBrand);
+  registerKnowledgeTools(server, gtm, () => ws, false, call, withBrand);
+  registerBrandAssetTools(server, gtm, () => ws, false, call);
+  registerCreativeTools(server, gtm, () => ws, false, call);
+  registerSupportTools(server, gtm, () => ws, false, call);
+  registerReviewRequestTools(server, gtm, false, call);
+  registerFlagTools(server, gtm, () => ws, false, call, withBrand);
+  registerAIAccountTools(server, gtm, () => ws, false, call);
+  registerABTestTools(server, gtm, () => ws, false, call, withBrand);
+  registerInsightTools(server, gtm, () => ws, false, call);
+  registerRedditTools(server, gtm, () => ws, false, call);
+  registerCoverageTools(server, gtm, false, call);
+  registerLinkOrderTools(server, gtm, false, call);
+  registerBrandTools(server, gtm, () => ws, false, call);
+  registerSetupTools(server, gtm, () => ws, false, call);
+  registerRecordTools(server, gtm, () => ws, false, call);
+  registerSalesTools(server, gtm, () => ws, false, call);
+  registerDiscoveryTools(server, gtm, () => ws, false, call);
+  registerQueryTools(server, gtm, () => ws, false, call);
+  registerSearchInsightTools(server, gtm, false, call);
 
   // Reading.
 
@@ -1645,8 +1651,8 @@ export function createServer({ client: gtm, workspace, readOnly = false, brand: 
       return call(() => gtm.POST("/v1/workspaces/{ws}/classifications", { params: { path }, body: email ? { email } : { domain } }));
     },
   );
-  registerSupplierTools(server, gtm, () => ws, readOnly, call);
-  registerPartnerTools(server, gtm, () => ws, readOnly, call);
+  registerSupplierTools(server, gtm, () => ws, false, call);
+  registerPartnerTools(server, gtm, () => ws, false, call);
 
   // Outcomes: what outreach produced and what it cost.
 
@@ -2726,11 +2732,6 @@ export function createServer({ client: gtm, workspace, readOnly = false, brand: 
         ),
       ),
   );
-
-  if (readOnly) {
-    registerToolbox(server, box, readOnly);
-    return server;
-  }
 
   server.registerTool(
     "cancel_action",
