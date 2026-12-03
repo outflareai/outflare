@@ -303,12 +303,15 @@ func (s *Store) Checked(ctx context.Context, q Querier, ws, id string, account *
 				msg = why
 			}
 		}
-		_, err := execQ(ctx, q, `UPDATE integrations SET status = $3, last_error = NULLIF($4, ''), last_checked_at = now(), updated_at = now()
+		// error_since keeps when the run of failures began, so the
+		// connector.failing alert is raised once per run (connectorwatch).
+		_, err := execQ(ctx, q, `UPDATE integrations SET status = $3, last_error = NULLIF($4, ''), last_checked_at = now(), updated_at = now(),
+				error_since = CASE WHEN $3 = 'error' THEN COALESCE(error_since, now()) END
 			WHERE workspace_id = $1 AND id = $2`, ws, id, status, msg)
 		return err
 	}
 	acct, _ := json.Marshal(account)
-	_, err := execQ(ctx, q, `UPDATE integrations SET status = 'connected', last_error = NULL, account = $3, last_checked_at = now(), updated_at = now()
+	_, err := execQ(ctx, q, `UPDATE integrations SET status = 'connected', last_error = NULL, error_since = NULL, account = $3, last_checked_at = now(), updated_at = now()
 		WHERE workspace_id = $1 AND id = $2`, ws, id, acct)
 	return err
 }

@@ -49,6 +49,7 @@ import (
 	"github.com/outflareai/outflare/engine/internal/connectors/catalog"
 	"github.com/outflareai/outflare/engine/internal/connectors/cheapinboxes"
 	"github.com/outflareai/outflare/engine/internal/connectors/verifiers"
+	"github.com/outflareai/outflare/engine/internal/connectorwatch"
 	"github.com/outflareai/outflare/engine/internal/cookies"
 	"github.com/outflareai/outflare/engine/internal/coverage/linkorders"
 	"github.com/outflareai/outflare/engine/internal/crawl"
@@ -765,6 +766,14 @@ func Run(ctx context.Context, log *slog.Logger, cmd string, exts ...Extension) e
 		go func() {
 			defer wg.Done()
 			apiServer.RunTrackingDomainExpiry(ctx, 10*time.Minute)
+		}()
+		// Failing connections are checked again every six hours and put
+		// back when they work; one still failing after an hour tells its
+		// brand (connector.failing).
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			(&connectorwatch.Watcher{Pool: pool, Store: integrations, Log: log}).Run(ctx, time.Hour)
 		}()
 		// Whether each lander and offer in use still answers, so its
 		// brand hears when clicks are being sent to a dead page (B8).
